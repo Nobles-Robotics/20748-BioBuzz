@@ -4,6 +4,7 @@ import com.pedropathing.ivy.Command;
 import dev.nextftc.hardware.actuators.NextMotor;
 import dev.nextftc.hardware.actuators.NextServo;
 import dev.nextftc.robot.Mechanism;
+import dev.nextftc.telemetry.Telemetry;
 import org.firstinspires.ftc.teamcode.utils.Hardware;
 
 public class Transition implements Mechanism {
@@ -46,6 +47,8 @@ public class Transition implements Mechanism {
     public void periodic() {
         motor.setThrottle(motorState.getThrottle());
         servo.setPosition(servoTarget);
+        Telemetry.log("Transition/Motor", motorState.name());
+        Telemetry.log("Transition/Servo", servoTarget);
     }
 
     public Command setMotorState(TransitionMotorState newState) {

@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.subsystems;
 import com.pedropathing.ivy.Command;
 import dev.nextftc.hardware.actuators.NextMotor;
 import dev.nextftc.robot.Mechanism;
+import dev.nextftc.telemetry.Telemetry;
 import org.firstinspires.ftc.teamcode.utils.Hardware;
 
 import static dev.nextftc.units.Units.RotationsPerMinute;
@@ -28,6 +29,12 @@ public class Shooter implements Mechanism {
     @Override
     public void periodic() {
         currentVelocity = motor.getEncoderVelocity().into(RotationsPerMinute);
+        Telemetry.log("Shooter/kS", kS);
+        Telemetry.log("Shooter/TargetRPM", targetVelocity);
+        Telemetry.log("Shooter/VelocityRPM", currentVelocity);
+        Telemetry.log("Shooter/AtVelocity", isAtVelocity());
+        Telemetry.log("Shooter/VelocityMode", velocityControlled);
+        Telemetry.log("Shooter/Power", motor.getThrottle());
     }
 
     public void setTargetVelocity(double newTargetVelocity){

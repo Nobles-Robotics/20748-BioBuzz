@@ -4,6 +4,7 @@ import com.qualcomm.robotcore.hardware.Gamepad;
 import dev.nextftc.hardware.actuators.NextMotor;
 import dev.nextftc.robot.Mechanism;
 import dev.nextftc.robot.drive.DriveCommands;
+import dev.nextftc.telemetry.Telemetry;
 import org.firstinspires.ftc.teamcode.utils.Hardware;
 
 public class Drive implements Mechanism {
@@ -14,6 +15,11 @@ public class Drive implements Mechanism {
 
     public void startDrive(Gamepad gamepad) {
         DriveCommands.mecanumDrive(frontLeft, frontRight, backLeft, backRight, gamepad).schedule();
+    }
+
+    @Override
+    public void periodic() {
+        Telemetry.log("Drive/Scalar", DriveCommands.getScalar());
     }
 
     public void reset() {

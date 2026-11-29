@@ -56,7 +56,7 @@ public class MainTeleOp extends NextOpMode {
 
     @Override
     public void disabledPeriodic(){
-        Telemetry.log("Alliance", Robot.currentAlliance);
+        Telemetry.log("Alliance", Robot.currentAlliance.name());
         if (gamepad1.dpad_left) {
             Robot.currentAlliance = Alliance.BLUE;
         }

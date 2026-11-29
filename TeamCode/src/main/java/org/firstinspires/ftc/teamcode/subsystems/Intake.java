@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.subsystems;
 import com.pedropathing.ivy.Command;
 import dev.nextftc.hardware.actuators.NextMotor;
 import dev.nextftc.robot.Mechanism;
+import dev.nextftc.telemetry.Telemetry;
 import org.firstinspires.ftc.teamcode.utils.Hardware;
 
 public class Intake implements Mechanism {
@@ -27,6 +28,7 @@ public class Intake implements Mechanism {
     @Override
     public void periodic() {
         motor.setThrottle(state.getThrottle());
+        Telemetry.log("Intake/State", state.name());
     }
 
     public void reset() {
