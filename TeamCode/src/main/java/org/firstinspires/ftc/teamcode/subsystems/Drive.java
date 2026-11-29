@@ -15,4 +15,8 @@ public class Drive implements Mechanism {
     public void startDrive(Gamepad gamepad) {
         DriveCommands.mecanumDrive(frontLeft, frontRight, backLeft, backRight, gamepad).schedule();
     }
+
+    public void reset() {
+        DriveCommands.setScalar(1.0);
+    }
 }

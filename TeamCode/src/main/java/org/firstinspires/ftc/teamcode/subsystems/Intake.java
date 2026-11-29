@@ -7,9 +7,17 @@ import org.firstinspires.ftc.teamcode.utils.Hardware;
 
 public class Intake implements Mechanism {
     public enum IntakeState {
-        FORWARD,
-        REVERSE,
-        OFF
+        FORWARD(1.0),
+        REVERSE(-1.0),
+        OFF(0.0);
+
+        private final Double throttle;
+        IntakeState(Double throttle) {
+            this.throttle = throttle;
+        }
+        public Double getThrottle() {
+            return throttle;
+        }
     }
 
     private IntakeState state = IntakeState.OFF;
@@ -18,16 +26,10 @@ public class Intake implements Mechanism {
 
     @Override
     public void periodic() {
-        switch (state) {
-            case OFF:
-                motor.setThrottle(0.0);
-                break;
-            case FORWARD:
-                motor.setThrottle(1.0);
-                break;
-            case REVERSE:
-                motor.setThrottle(-1.0);
-                break;
-        }
+        motor.setThrottle(state.getThrottle());
+    }
+
+    public void reset() {
+        state = IntakeState.OFF;
     }
 }

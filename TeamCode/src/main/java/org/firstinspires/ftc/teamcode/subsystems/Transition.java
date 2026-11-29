@@ -2,32 +2,70 @@ package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.pedropathing.ivy.Command;
 import dev.nextftc.hardware.actuators.NextMotor;
+import dev.nextftc.hardware.actuators.NextServo;
 import dev.nextftc.robot.Mechanism;
 import org.firstinspires.ftc.teamcode.utils.Hardware;
 
 public class Transition implements Mechanism {
-    public enum TransitionState {
-        FORWARD,
-        REVERSE,
-        OFF
+    public enum TransitionMotorState {
+        FORWARD(1.0),
+        REVERSE(-1.0),
+        OFF(0.0);
+
+        private final Double throttle;
+        TransitionMotorState(Double throttle) {
+            this.throttle = throttle;
+        }
+        public Double getThrottle() {
+            return throttle;
+        }
     }
 
-    private TransitionState state = TransitionState.OFF;
+    public enum TransitionServoState {
+        HIGH(1.00),
+        LOW(0.00);
+        private final Double position;
+
+        TransitionServoState(Double position) {
+            this.position = position;
+        }
+        public Double getPosition() {
+            return position;
+        }
+    }
+
+    private TransitionMotorState motorState = TransitionMotorState.OFF;
+
     private final NextMotor motor = Hardware.transitionMotor;
-    public Command setState(TransitionState newState) { return instant(() -> state = newState); }
+    private final NextServo servo = Hardware.transitionServo;
+
+    private double servoTarget = TransitionServoState.LOW.getPosition();
+
 
     @Override
     public void periodic() {
-        switch (state) {
-            case OFF:
-                motor.setThrottle(0.0);
-                break;
-            case FORWARD:
-                motor.setThrottle(1.0);
-                break;
-            case REVERSE:
-                motor.setThrottle(-1.0);
-                break;
-        }
+        motor.setThrottle(motorState.getThrottle());
+        servo.setPosition(servoTarget);
+    }
+
+    public Command setMotorState(TransitionMotorState newState) {
+        return instant(() -> motorState = newState);
+    }
+
+    public Command setServoState(TransitionServoState newState) {
+        return instant(() -> servoTarget = newState.getPosition());
+    }
+
+    public Command incrementServoPosition(){
+        return instant(() -> servoTarget += 0.01);
+    }
+
+    public Command decrementServoPosition(){
+        return instant(() -> servoTarget -= 0.01);
+    }
+
+    public void reset() {
+        motorState = TransitionMotorState.OFF;
+        servoTarget = TransitionServoState.LOW.getPosition();
     }
 }
