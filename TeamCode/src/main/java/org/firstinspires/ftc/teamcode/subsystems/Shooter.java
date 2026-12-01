@@ -24,6 +24,7 @@ public class Shooter implements Mechanism {
         motor.getVelocityConstants().setKV(kV);
         motor.getVelocityConstants().setKS(kS);
         motor.getVelocityConstants().setKP(kP);
+        motor.setDirection(NextMotor.Direction.REVERSE);
     }
 
     @Override

@@ -46,8 +46,8 @@ public class MainTeleOp extends NextOpMode {
         gp1.a().onTrue(robot.transition.setServoState(Transition.TransitionServoState.LOW));
 
         gp1.x().onTrue(Commands.instant(() -> robot.shooter.setTargetVelocity(SHOOTER_TARGET_RPM)));
-        gp1.dpadUp().onTrue(robot.shooter.setThrottle(1.0));
-        gp1.dpadDown().onTrue(robot.shooter.setThrottle(0.5));
+        gp1.dpadUp().onTrue(robot.shooter.setThrottle(.85));
+        gp1.dpadDown().onTrue(robot.shooter.setThrottle(.9));
         gp1.b().onTrue(robot.shooter.stop());
 
         gp1.dpadRight().onTrue(robot.shooter.incrementKS());
