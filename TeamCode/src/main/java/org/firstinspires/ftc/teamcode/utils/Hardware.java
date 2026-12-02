@@ -15,6 +15,6 @@ public class Hardware {
     public static final NextMotor transitionMotor = new NextMotor(RobotController.expansionHub(), 2);
     public static final NextMotor shooterMotor = new NextMotor(RobotController.expansionHub(), 1);
     public static final NextServo transitionServo =
-            new NextServo(RobotController.expansionHub(), 3, SERVO_CACHE_TOLERANCE);
+            new NextServo(RobotController.controlHub(), 1, SERVO_CACHE_TOLERANCE);
 
 }

@@ -23,8 +23,8 @@ public class Transition implements Mechanism {
     }
 
     public enum TransitionServoState {
-        HIGH(0.66),
-        LOW(0.33);
+        HIGH(0.90),
+        LOW(0.5);
         private final Double position;
 
         TransitionServoState(Double position) {

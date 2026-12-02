@@ -13,6 +13,12 @@ public class Drive implements Mechanism {
     private final NextMotor backLeft = Hardware.backLeft;
     private final NextMotor backRight = Hardware.backRight;
 
+    public Drive(){
+        frontRight.setDirection(NextMotor.Direction.REVERSE);
+        backRight.setDirection(NextMotor.Direction.REVERSE);
+
+    }
+
     public void startDrive(Gamepad gamepad) {
         DriveCommands.mecanumDrive(frontLeft, frontRight, backLeft, backRight, gamepad).schedule();
     }

@@ -13,10 +13,10 @@ public class Shooter implements Mechanism {
 
     private final NextMotor motor = Hardware.shooterMotor;
     private final double TOLERANCE = 25;
-    private double DELTA = 25;
-    private double kV = 0.0;
-    private double kP = 0.0;
-    private double kS = 0.0;
+    private double DELTA = 100;
+    private double kV = 0.0000445;
+    private double kP = 0.00025;
+    private double kS = 0.16;
     private double currentVelocity = 0.0;
     private double targetVelocity = 0.0;
     private boolean velocityControlled = false;
