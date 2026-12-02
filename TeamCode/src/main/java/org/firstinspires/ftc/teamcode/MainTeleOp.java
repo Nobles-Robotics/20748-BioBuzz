@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode;
 
+import com.bylazar.telemetry.PanelsTelemetry;
 import com.pedropathing.ivy.commands.Commands;
 import dev.nextftc.robot.drive.DriveCommands;
 import dev.nextftc.robot.opmode.BulkReadHook;
@@ -14,8 +15,6 @@ import org.firstinspires.ftc.teamcode.utils.Alliance;
 
 @NextTeleop(name = "MainTeleOp", group = "TeleOp")
 public class MainTeleOp extends NextOpMode {
-
-    private static final double SHOOTER_TARGET_RPM = 3000;
 
     public CommandGamepad gp1 = new CommandGamepad(gamepad1);
     private final Robot robot;
@@ -45,7 +44,7 @@ public class MainTeleOp extends NextOpMode {
         gp1.y().onTrue(robot.transition.setServoState(Transition.TransitionServoState.HIGH));
         gp1.a().onTrue(robot.transition.setServoState(Transition.TransitionServoState.LOW));
 
-        gp1.x().onTrue(Commands.instant(() -> robot.shooter.setTargetVelocity(SHOOTER_TARGET_RPM)));
+        gp1.x().onTrue(robot.shooter.setVelocity(3000));
         gp1.dpadUp().onTrue(robot.shooter.setThrottle(.85));
         gp1.dpadDown().onTrue(robot.shooter.setThrottle(.9));
         gp1.b().onTrue(robot.shooter.stop());
@@ -73,7 +72,7 @@ public class MainTeleOp extends NextOpMode {
 
     @Override
     public void periodic() {
-        Telemetry.log("Status", "Running");
+        PanelsTelemetry.INSTANCE.getTelemetry().update();
     }
 
     /*

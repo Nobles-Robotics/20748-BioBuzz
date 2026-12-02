@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
+import com.bylazar.telemetry.PanelsTelemetry;
 import com.pedropathing.ivy.Command;
 import dev.nextftc.hardware.actuators.NextMotor;
 import dev.nextftc.robot.Mechanism;
@@ -36,12 +37,20 @@ public class Shooter implements Mechanism {
         Telemetry.log("Shooter/AtVelocity", isAtVelocity());
         Telemetry.log("Shooter/VelocityMode", velocityControlled);
         Telemetry.log("Shooter/Power", motor.getThrottle());
+        PanelsTelemetry.INSTANCE.getTelemetry().addData("ShooterTargetRPM", targetVelocity);
+        PanelsTelemetry.INSTANCE.getTelemetry().addData("ShooterVelocityRPM", currentVelocity);
     }
 
-    public void setTargetVelocity(double newTargetVelocity){
+    private void setTargetVelocity(double newTargetVelocity){
         this.targetVelocity = newTargetVelocity;
         this.velocityControlled = true;
         motor.setVelocitySetpoint(RotationsPerMinute.of(newTargetVelocity));
+    }
+
+    public Command setVelocity(double newTargetVelocity){
+        return instant(()-> {
+            setTargetVelocity(newTargetVelocity);
+        });
     }
 
     public Command setThrottle(double throttle){
