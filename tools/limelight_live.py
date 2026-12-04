@@ -3,7 +3,7 @@
 Live AprilTag localization test for a Limelight 3A plugged into your LAPTOP over USB.
 
 Two modes:
-  * Strip mode (default): every visible tag on the 4-tag strip (36h11 IDs 42-45) gives its own
+  * Strip mode (default): every visible tag on the 4-tag strip (36h11 IDs 34-37) gives its own
     estimate of where the camera is. Tags that disagree are thrown out, and the rest are
     averaged (closer tags count more).
   * Single-tag mode (--tag N): tracks one tag only, same math as Vision.java.
@@ -12,8 +12,8 @@ Both show live position, orientation, velocity, range, and noise (std dev over t
 STATS_WINDOW frames) so you can compare how steady each mode is.
 
 Usage (from the project folder):
-    python3 tools/limelight_live.py                # strip averaging (tags 42-45)
-    python3 tools/limelight_live.py --tag 42       # one tag only, for comparison
+    python3 tools/limelight_live.py                # strip averaging (tags 34-37)
+    python3 tools/limelight_live.py --tag 34       # one tag only, for comparison
     python3 tools/limelight_live.py --log run.csv  # also save every frame to a CSV
     python3 tools/limelight_live.py --flip-x       # use if the tags disagree by about their spacing
     python3 tools/limelight_live.py --pipeline 2   # use AprilTag pipeline 2 instead of 0
@@ -48,8 +48,9 @@ MAX_FRAME_GAP_S = 0.5      # ignore bigger gaps between frames when computing ve
 IN = 0.0254                # meters per inch
 TAG_SIZE_IN = 3.25         # black square, edge to edge. Must match the Limelight pipeline setting.
 # Center of each tag along the strip, measured from the middle of the strip (inches).
-# Layout, black edge to black edge:  [42] 0.5" [43] 2.25" [44] 0.5" [45]
-STRIP_OFFSETS_IN = {42: -6.5, 43: -2.75, 44: 2.75, 45: 6.5}
+# Layout, black edge to black edge:  [34] 0.5" [35] 2.25" [36] 0.5" [37]
+# Keep in sync with Vision.STRIP_OFFSETS_IN on the robot.
+STRIP_OFFSETS_IN = {34: -6.5, 35: -2.75, 36: 2.75, 37: 6.5}
 
 OUTLIER_M = 0.05           # a tag whose estimate is this far from the median is rejected
 STATS_WINDOW = 60          # frames used for the live noise (std dev) readout

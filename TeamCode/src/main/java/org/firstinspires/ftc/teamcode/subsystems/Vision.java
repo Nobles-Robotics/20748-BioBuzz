@@ -13,9 +13,15 @@ import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.teamcode.utils.Alliance;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Vision subsystem for the Limelight 3A.
@@ -67,6 +73,33 @@ public class Vision {
     public static double VELOCITY_SMOOTHING = 0.3;  // 0..1, lower = smoother but slower to react
     public static long TAG_LOST_TIMEOUT_MS = 250;   // tag gone longer than this -> velocity resets to 0
     public static double MAX_FRAME_GAP_S = 0.5;     // ignore bigger gaps between frames when computing velocity
+
+    // ---- Pose estimation (same modes and math as tools/limelight_live.py) ----
+    /**
+     * SINGLE_TAG: camera pose relative to the one tracked tag.
+     * STRIP: every visible strip tag gives its own estimate of the camera position relative to
+     *        the strip center. Tags that disagree are thrown out, the rest are averaged (closer
+     *        tags count more).
+     */
+    public enum PoseMode { SINGLE_TAG, STRIP }
+
+    public static final double METERS_PER_INCH = 0.0254;
+    /**
+     * Center of each strip tag along the strip, measured from the middle of the strip (inches).
+     * Layout, black edge to black edge:  [34] 0.5" [35] 2.25" [36] 0.5" [37]
+     * Keep in sync with STRIP_OFFSETS_IN in tools/limelight_live.py.
+     */
+    public static final Map<Integer, Double> STRIP_OFFSETS_IN;
+    static {
+        Map<Integer, Double> m = new LinkedHashMap<>();
+        m.put(34, -6.5);
+        m.put(35, -2.75);
+        m.put(36, 2.75);
+        m.put(37, 6.5);
+        STRIP_OFFSETS_IN = Collections.unmodifiableMap(m);
+    }
+    public static double OUTLIER_M = 0.05;  // a strip tag this far from the median estimate is rejected
+    public static int STATS_WINDOW = 60;    // frames used for the noise (std dev) readout
 
     // ---- DECODE AprilTag IDs ----
     public static final int BLUE_GOAL_TAG = 20;
@@ -162,6 +195,7 @@ public class Vision {
     private LLResult result;                         // latest fresh AprilTag result with targets, or null
     private LLResultTypes.FiducialResult goalTag;    // our alliance's goal tag, or null
     private boolean usingMegaTag2 = false;
+    private Set<Integer> tagFilter = null;           // only these tag IDs count, or null for all
 
     // ---- Tag tracking state: camera relative to the tracked tag (tag = origin) ----
     private int trackedTagId;
@@ -174,6 +208,15 @@ public class Vision {
     private double lastFrameTimestamp = Double.NaN; // Limelight's own frame timestamp
     private double lastCaptureMs;                   // Control Hub time the last frame was captured
     private long lastTagSeenMs;
+
+    // ---- Pose estimation state ----
+    private PoseMode poseMode = PoseMode.SINGLE_TAG;
+    private boolean flipStripX = false;
+    private final List<TagEstimate> stripEstimates = new ArrayList<>();
+    private final List<SpacingCheck> spacingChecks = new ArrayList<>();
+    private int tagsUsed, tagsSeen;
+    private double spread;                          // meters, how much the used strip tags disagree
+    private final ArrayDeque<double[]> noiseWindow = new ArrayDeque<>();
 
     public Vision(HardwareMap hardwareMap, Alliance alliance) {
         this.alliance = alliance;
@@ -250,6 +293,7 @@ public class Vision {
         balls.clear();
         tagVisible = false;
         resetTagMotion();
+        noiseWindow.clear();
     }
 
     public Mode getMode() {
@@ -336,8 +380,7 @@ public class Vision {
 
     /** The motif shown on the obelisk, or null if no obelisk tag is visible. */
     public Motif getMotif() {
-        if (result == null) return null;
-        for (LLResultTypes.FiducialResult tag : result.getFiducialResults()) {
+        for (LLResultTypes.FiducialResult tag : getVisibleTags()) {
             Motif m = Motif.fromTagId(tag.getFiducialId());
             if (m != null) return m;
         }
@@ -355,6 +398,7 @@ public class Vision {
             trackedTagId = tagId;
             tagVisible = false;
             resetTagMotion();
+            noiseWindow.clear();
         }
     }
 
@@ -362,13 +406,56 @@ public class Vision {
         return trackedTagId;
     }
 
-    /** Updates position/velocity/orientation for the tracked tag. Called from update(). */
+    /** SINGLE_TAG (default) or STRIP. Changing it resets velocity and noise stats. */
+    public void setPoseMode(PoseMode newMode) {
+        if (newMode != poseMode) {
+            poseMode = newMode;
+            tagVisible = false;
+            resetTagMotion();
+            noiseWindow.clear();
+        }
+    }
+
+    public PoseMode getPoseMode() {
+        return poseMode;
+    }
+
+    /**
+     * Flips the strip direction. Use it if the per-tag estimates disagree by about their
+     * spacing (the strip is mounted the other way round from STRIP_OFFSETS_IN).
+     */
+    public void setStripFlipX(boolean flip) {
+        if (flip != flipStripX) {
+            flipStripX = flip;
+            tagVisible = false;
+            resetTagMotion();
+            noiseWindow.clear();
+        }
+    }
+
+    public boolean isStripFlipX() {
+        return flipStripX;
+    }
+
+    /** Updates position/velocity/orientation using the current pose mode. Called from update(). */
     private void updateTagTracking() {
         long now = System.currentTimeMillis();
-        LLResultTypes.FiducialResult tag = findTag(trackedTagId);
+        stripEstimates.clear();
+        spacingChecks.clear();
 
-        if (tag == null) {
+        // Camera {x, y, z (meters), yaw, pitch, roll (degrees)}, or null if nothing to measure
+        double[] m;
+        if (poseMode == PoseMode.STRIP) {
+            m = estimateStrip();
+            computeSpacingChecks();
+        } else {
+            m = estimateSingleTag();
+        }
+
+        if (m == null) {
             tagVisible = false;
+            tagsUsed = tagsSeen = 0;
+            spread = 0;
             if (now - lastTagSeenMs > TAG_LOST_TIMEOUT_MS) resetTagMotion();
             return;
         }
@@ -387,12 +474,8 @@ public class Vision {
                 - result.getCaptureLatency()
                 - result.getTargetingLatency();
 
-        Pose3D pose = tag.getCameraPoseTargetSpace();
-        Position p = pose.getPosition().toUnit(DistanceUnit.METER);
-        YawPitchRollAngles o = pose.getOrientation();
-
-        double x = p.x, y = p.y, z = p.z;
-        double range = Math.sqrt(x * x + y * y + z * z);
+        double x = m[0], y = m[1], z = m[2];
+        double range = norm(x, y, z);
 
         if (hasPreviousFrame) {
             double dt = (captureMs - lastCaptureMs) / 1000.0;
@@ -410,11 +493,196 @@ public class Vision {
         tagY = y;
         tagZ = z;
         tagRange = range;
-        tagYaw = o.getYaw(AngleUnit.DEGREES);
-        tagPitch = o.getPitch(AngleUnit.DEGREES);
-        tagRoll = o.getRoll(AngleUnit.DEGREES);
+        tagYaw = m[3];
+        tagPitch = m[4];
+        tagRoll = m[5];
         lastCaptureMs = captureMs;
         hasPreviousFrame = true;
+        addNoiseSample(x, y, z);
+    }
+
+    // ---- Pose estimators (same math as tools/limelight_live.py) ----
+
+    /** One strip tag's estimate of where the camera is, relative to the strip center. */
+    public static class TagEstimate {
+        public final int id;
+        public final double x, y, z;            // meters, strip center = origin
+        public final double yaw, pitch, roll;   // degrees
+        public final double range;              // meters from the camera to this tag
+        final double weight;                    // noise grows ~distance^2, so closer tags count more
+        boolean used = true;                    // false if rejected for disagreeing with the others
+
+        TagEstimate(int id, double x, double y, double z,
+                    double yaw, double pitch, double roll, double range) {
+            this.id = id;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.yaw = yaw;
+            this.pitch = pitch;
+            this.roll = roll;
+            this.range = range;
+            double r = Math.max(range, 0.05);
+            this.weight = 1.0 / (r * r);
+        }
+
+        public boolean isUsed() { return used; }
+    }
+
+    /** Camera-measured distance between two strip tags vs. the real spacing, in inches. */
+    public static class SpacingCheck {
+        public final int idA, idB;
+        public final double measuredIn, expectedIn;
+
+        SpacingCheck(int idA, int idB, double measuredIn, double expectedIn) {
+            this.idA = idA;
+            this.idB = idB;
+            this.measuredIn = measuredIn;
+            this.expectedIn = expectedIn;
+        }
+    }
+
+    /** Camera pose relative to one tag: {x, y, z (meters), yaw, pitch, roll (degrees)}. */
+    private static double[] cameraPoseInTagSpace(LLResultTypes.FiducialResult tag) {
+        Pose3D pose = tag.getCameraPoseTargetSpace();
+        Position p = pose.getPosition().toUnit(DistanceUnit.METER);
+        YawPitchRollAngles o = pose.getOrientation();
+        return new double[] {p.x, p.y, p.z,
+                o.getYaw(AngleUnit.DEGREES), o.getPitch(AngleUnit.DEGREES), o.getRoll(AngleUnit.DEGREES)};
+    }
+
+    private double[] estimateSingleTag() {
+        LLResultTypes.FiducialResult tag = findTag(trackedTagId);
+        if (tag == null) return null;
+        tagsUsed = tagsSeen = 1;
+        spread = 0;
+        return cameraPoseInTagSpace(tag);
+    }
+
+    /** Averages the camera position over every visible strip tag, or returns null if none. */
+    private double[] estimateStrip() {
+        double sign = flipStripX ? -1.0 : 1.0;
+        for (LLResultTypes.FiducialResult tag : getVisibleTags()) {
+            Double offsetIn = STRIP_OFFSETS_IN.get(tag.getFiducialId());
+            if (offsetIn == null) continue;
+            double[] c = cameraPoseInTagSpace(tag);
+            double range = norm(c[0], c[1], c[2]);
+            // All tags are on the same flat sheet, so each tag's axes point the same way as the
+            // strip's. Going from "camera relative to this tag" to "camera relative to the strip
+            // center" is just a shift along x by where this tag sits on the strip.
+            double offset = sign * offsetIn * METERS_PER_INCH;
+            stripEstimates.add(new TagEstimate(tag.getFiducialId(),
+                    c[0] + offset, c[1], c[2], c[3], c[4], c[5], range));
+        }
+
+        tagsSeen = stripEstimates.size();
+        if (stripEstimates.isEmpty()) {
+            tagsUsed = 0;
+            spread = 0;
+            return null;
+        }
+
+        // Reject tags that disagree with the median (e.g. one tag's pose flipped)
+        if (stripEstimates.size() >= 2) {
+            int n = stripEstimates.size();
+            double[] xs = new double[n], ys = new double[n], zs = new double[n];
+            for (int i = 0; i < n; i++) {
+                TagEstimate e = stripEstimates.get(i);
+                xs[i] = e.x;
+                ys[i] = e.y;
+                zs[i] = e.z;
+            }
+            double mx = median(xs), my = median(ys), mz = median(zs);
+            boolean anyUsed = false;
+            for (TagEstimate e : stripEstimates) {
+                e.used = norm(e.x - mx, e.y - my, e.z - mz) <= OUTLIER_M;
+                anyUsed |= e.used;
+            }
+            if (!anyUsed) {
+                // Everyone disagrees: trust the closest tag only
+                TagEstimate closest = stripEstimates.get(0);
+                for (TagEstimate e : stripEstimates) {
+                    if (e.range < closest.range) closest = e;
+                }
+                closest.used = true;
+            }
+        }
+
+        // Weighted average of the used tags; angles averaged correctly across the +/-180 wrap
+        double wTotal = 0, x = 0, y = 0, z = 0;
+        double[] sin = new double[3], cos = new double[3];
+        int used = 0;
+        for (TagEstimate e : stripEstimates) {
+            if (!e.used) continue;
+            used++;
+            double w = e.weight;
+            wTotal += w;
+            x += w * e.x;
+            y += w * e.y;
+            z += w * e.z;
+            double[] angles = {e.yaw, e.pitch, e.roll};
+            for (int i = 0; i < 3; i++) {
+                sin[i] += w * Math.sin(Math.toRadians(angles[i]));
+                cos[i] += w * Math.cos(Math.toRadians(angles[i]));
+            }
+        }
+        x /= wTotal;
+        y /= wTotal;
+        z /= wTotal;
+
+        // How much the used tags agree with each other (0 = perfectly)
+        double sq = 0;
+        for (TagEstimate e : stripEstimates) {
+            if (!e.used) continue;
+            double d = norm(e.x - x, e.y - y, e.z - z);
+            sq += e.weight * d * d;
+        }
+        spread = Math.sqrt(sq / wTotal);
+        tagsUsed = used;
+
+        return new double[] {x, y, z,
+                Math.toDegrees(Math.atan2(sin[0], cos[0])),
+                Math.toDegrees(Math.atan2(sin[1], cos[1])),
+                Math.toDegrees(Math.atan2(sin[2], cos[2]))};
+    }
+
+    /**
+     * Distance between each pair of visible strip tags as measured by the camera, vs. the real
+     * spacing. If these are off, the tag size setting or camera calibration is wrong.
+     */
+    private void computeSpacingChecks() {
+        List<Integer> ids = new ArrayList<>();
+        List<Position> centers = new ArrayList<>();
+        for (int id : STRIP_OFFSETS_IN.keySet()) {
+            LLResultTypes.FiducialResult tag = findTag(id);
+            if (tag == null) continue;
+            ids.add(id);
+            centers.add(tag.getTargetPoseCameraSpace().getPosition().toUnit(DistanceUnit.METER));
+        }
+        for (int i = 0; i < ids.size(); i++) {
+            for (int j = i + 1; j < ids.size(); j++) {
+                Position a = centers.get(i), b = centers.get(j);
+                double measured = norm(a.x - b.x, a.y - b.y, a.z - b.z) / METERS_PER_INCH;
+                double expected = Math.abs(STRIP_OFFSETS_IN.get(ids.get(i)) - STRIP_OFFSETS_IN.get(ids.get(j)));
+                spacingChecks.add(new SpacingCheck(ids.get(i), ids.get(j), measured, expected));
+            }
+        }
+    }
+
+    private void addNoiseSample(double x, double y, double z) {
+        noiseWindow.addLast(new double[] {x, y, z});
+        while (noiseWindow.size() > STATS_WINDOW) noiseWindow.removeFirst();
+    }
+
+    private static double norm(double x, double y, double z) {
+        return Math.sqrt(x * x + y * y + z * z);
+    }
+
+    private static double median(double[] values) {
+        double[] s = values.clone();
+        Arrays.sort(s);
+        int n = s.length;
+        return n % 2 == 1 ? s[n / 2] : 0.5 * (s[n / 2 - 1] + s[n / 2]);
     }
 
     /** Low-pass filter: moves part of the way from the old value toward the new one. */
@@ -427,10 +695,44 @@ public class Vision {
         hasPreviousFrame = false;
     }
 
-    /** True if the tracked tag is in view this loop. */
+    /** True if there's a pose this loop (the tracked tag, or any strip tag in STRIP mode). */
     public boolean isTagVisible() { return tagVisible; }
 
-    /** Camera position relative to the tracked tag, in meters (last seen value). */
+    /** STRIP mode: each visible strip tag's estimate, for display. Empty in SINGLE_TAG mode. */
+    public List<TagEstimate> getStripEstimates() { return Collections.unmodifiableList(stripEstimates); }
+
+    /** STRIP mode: measured vs. real spacing for each pair of visible strip tags. */
+    public List<SpacingCheck> getSpacingChecks() { return Collections.unmodifiableList(spacingChecks); }
+
+    /** How many tags went into the pose this loop, and how many were seen (STRIP can reject some). */
+    public int getTagsUsed() { return tagsUsed; }
+    public int getTagsSeen() { return tagsSeen; }
+
+    /** STRIP mode: how much the used tags disagree, in meters (0 = perfectly). */
+    public double getSpread() { return spread; }
+
+    /**
+     * Std dev of the camera position over the last STATS_WINDOW new frames, in mm {x, y, z}:
+     * how noisy the measurement is. Null until there are 2 frames.
+     */
+    public double[] getNoiseMm() {
+        int n = noiseWindow.size();
+        if (n < 2) return null;
+        double[] mean = new double[3];
+        for (double[] p : noiseWindow) {
+            for (int i = 0; i < 3; i++) mean[i] += p[i] / n;
+        }
+        double[] std = new double[3];
+        for (double[] p : noiseWindow) {
+            for (int i = 0; i < 3; i++) std[i] += (p[i] - mean[i]) * (p[i] - mean[i]) / n;
+        }
+        for (int i = 0; i < 3; i++) std[i] = Math.sqrt(std[i]) * 1000;
+        return std;
+    }
+
+    public int getNoiseSampleCount() { return noiseWindow.size(); }
+
+    /** Camera position relative to the tracked tag (or strip center in STRIP mode), meters. */
     public double getTagX() { return tagX; }
     public double getTagY() { return tagY; }
     public double getTagZ() { return tagZ; }
@@ -483,11 +785,34 @@ public class Vision {
 
     /** Finds a specific tag in the latest result, or null if not visible. */
     public LLResultTypes.FiducialResult findTag(int id) {
-        if (result == null) return null;
-        for (LLResultTypes.FiducialResult tag : result.getFiducialResults()) {
+        for (LLResultTypes.FiducialResult tag : getVisibleTags()) {
             if (tag.getFiducialId() == id) return tag;
         }
         return null;
+    }
+
+    /**
+     * Only count AprilTags with these IDs; every other tag is ignored (goal, motif, tracking).
+     * Call with no IDs to accept all tags again. The tag family (e.g. 36h11) is set in the
+     * Limelight web UI, not here.
+     */
+    public void setTagFilter(int... ids) {
+        if (ids.length == 0) {
+            tagFilter = null;
+            return;
+        }
+        tagFilter = new HashSet<>();
+        for (int id : ids) tagFilter.add(id);
+    }
+
+    /** All tags in view this loop that pass the tag filter. Empty if none. */
+    public List<LLResultTypes.FiducialResult> getVisibleTags() {
+        List<LLResultTypes.FiducialResult> tags = new ArrayList<>();
+        if (result == null) return tags;
+        for (LLResultTypes.FiducialResult tag : result.getFiducialResults()) {
+            if (tagFilter == null || tagFilter.contains(tag.getFiducialId())) tags.add(tag);
+        }
+        return tags;
     }
 
     /** Adds vision info to telemetry. Remember to call telemetry.update() yourself. */
@@ -506,17 +831,51 @@ public class Vision {
             return;
         }
 
+        List<Integer> ids = new ArrayList<>();
+        for (LLResultTypes.FiducialResult tag : getVisibleTags()) ids.add(tag.getFiducialId());
+        telemetry.addData("Tags in view", ids.isEmpty() ? "none" : ids.toString());
+        if (tagFilter != null) telemetry.addData("Tag filter", tagFilter.toString());
+
         telemetry.addData("LL sees goal (" + getGoalTagId() + ")", seesGoal());
         if (seesGoal()) {
             telemetry.addData("Goal tx / ty", "%.1f / %.1f", getGoalTx(), getGoalTy());
         }
         telemetry.addData("Motif", getMotif());
-        telemetry.addData("Tracked tag " + trackedTagId, tagVisible ? "VISIBLE" : "not seen");
+        if (poseMode == PoseMode.STRIP) {
+            telemetry.addData("Pose mode", "STRIP AVERAGE %s%s",
+                    STRIP_OFFSETS_IN.keySet(), flipStripX ? "  (flip-x)" : "");
+            telemetry.addLine("Per-tag camera estimates (strip center = origin):");
+            for (TagEstimate e : stripEstimates) {
+                telemetry.addData("  " + e.id, "r=%.3f  x=%+.3f y=%+.3f z=%+.3f  %s",
+                        e.range, e.x, e.y, e.z, e.used ? "used" : "REJECTED (disagrees)");
+            }
+            if (stripEstimates.isEmpty()) telemetry.addLine("  (no strip tags in view)");
+            for (SpacingCheck s : spacingChecks) {
+                telemetry.addData("  Spacing " + s.idA + "<->" + s.idB, "%.2f vs %.2f in  (%+.2f)",
+                        s.measuredIn, s.expectedIn, s.measuredIn - s.expectedIn);
+            }
+            if (tagsSeen > 0) {
+                telemetry.addData("Averaged", "using %d/%d tags, spread %.1f mm",
+                        tagsUsed, tagsSeen, spread * 1000);
+                if (tagsSeen >= 2 && tagsUsed == 1) {
+                    telemetry.addLine("  ! Tags disagree. If off by about their spacing, toggle flip-x");
+                }
+            }
+        } else {
+            telemetry.addData("Pose mode", "SINGLE TAG %d", trackedTagId);
+        }
+
+        telemetry.addData("Camera", tagVisible ? "VISIBLE" : "not seen");
         if (tagVisible) {
-            telemetry.addData("  Pos (m)", "x=%.3f  y=%.3f  z=%.3f", tagX, tagY, tagZ);
-            telemetry.addData("  Rot (deg)", "yaw=%.1f  pitch=%.1f  roll=%.1f", tagYaw, tagPitch, tagRoll);
-            telemetry.addData("  Vel (m/s)", "vx=%.3f  vy=%.3f  vz=%.3f", tagVx, tagVy, tagVz);
-            telemetry.addData("  Range", "%.3f m  (rate %.3f m/s)", tagRange, tagRangeRate);
+            telemetry.addData("  Pos (m)", "x=%+.3f  y=%+.3f  z=%+.3f", tagX, tagY, tagZ);
+            telemetry.addData("  Rot (deg)", "yaw=%+.1f  pitch=%+.1f  roll=%+.1f", tagYaw, tagPitch, tagRoll);
+            telemetry.addData("  Vel (m/s)", "vx=%+.3f  vy=%+.3f  vz=%+.3f", tagVx, tagVy, tagVz);
+            telemetry.addData("  Range", "%.3f m  (rate %+.3f m/s)", tagRange, tagRangeRate);
+            double[] noise = getNoiseMm();
+            if (noise != null) {
+                telemetry.addData("  Noise, last " + noiseWindow.size() + " fr",
+                        "x=%.1f  y=%.1f  z=%.1f mm (std dev)", noise[0], noise[1], noise[2]);
+            }
         }
         Pose3D pose = getBotPose();
         if (pose != null) {
