@@ -38,15 +38,15 @@ public class MainTeleOp extends NextOpMode {
                 .onFalse(robot.intake.setState(Intake.IntakeState.OFF));
 
         gp1.rightBumper()
-                .onTrue(robot.transition.setMotorState(Transition.TransitionMotorState.FORWARD))
-                .onFalse(robot.transition.setMotorState(Transition.TransitionMotorState.OFF));
+                .onTrue(robot.intake.setState(Intake.IntakeState.FORWARD_SLOW))
+                .onFalse(robot.intake.setState(Intake.IntakeState.OFF));
         gp1.back()
                 .onTrue(robot.transition.setMotorState(Transition.TransitionMotorState.REVERSE))
                 .onFalse(robot.transition.setMotorState(Transition.TransitionMotorState.OFF));
         gp1.y().onTrue(robot.transition.setServoState(Transition.TransitionServoState.HIGH));
         gp1.a().onTrue(robot.transition.setServoState(Transition.TransitionServoState.LOW));
 
-        gp1.x().onTrue(robot.shooter.setVelocity(10000));
+        gp1.x().onTrue(robot.shooter.setVelocity(14700));
         gp1.dpadUp().onTrue(robot.shooter.setThrottle(1.00));
         gp1.dpadDown().onTrue(robot.shooter.setThrottle(0));
         gp1.b().onTrue(robot.shooter.stop());
@@ -54,8 +54,10 @@ public class MainTeleOp extends NextOpMode {
         gp1.dpadRight().onTrue(robot.shooter.incrementKS());
         gp1.dpadLeft().onTrue(robot.shooter.decrementKS());
 
-        gp2.dpadRight().onTrue(robot.shooter.incrementVelocity());
-        gp2.dpadLeft().onTrue(robot.shooter.decrementVelocity());
+        gp2.dpadRight().onTrue(robot.shooter.incrementVelocity(100));
+        gp2.dpadLeft().onTrue(robot.shooter.decrementVelocity(100));
+        gp2.dpadUp().onTrue(robot.shooter.incrementVelocity(1000));
+        gp2.dpadDown().onTrue(robot.shooter.decrementVelocity(1000));
     }
 
     @Override

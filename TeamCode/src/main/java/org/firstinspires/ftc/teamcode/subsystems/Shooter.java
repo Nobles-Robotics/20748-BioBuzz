@@ -13,9 +13,9 @@ public class Shooter implements Mechanism {
 
     private final NextMotor motor = Hardware.shooterMotor;
     private final double TOLERANCE = 25;
-    private final double DELTA = 100;
-    private final double kV = 0.0000445;
+    private final double kV = 0.000043;
     private final double kP = 0.00025;
+    private final double kI = 0.01;
     private double kS = 0.16;
     private double currentVelocity = 0.0;
     private double targetVelocity = 0.0;
@@ -25,6 +25,7 @@ public class Shooter implements Mechanism {
         motor.getVelocityConstants().setKV(kV);
         motor.getVelocityConstants().setKS(kS);
         motor.getVelocityConstants().setKP(kP);
+        motor.getVelocityConstants().setKI(kI);
         motor.setDirection(NextMotor.Direction.REVERSE);
     }
 
@@ -69,13 +70,13 @@ public class Shooter implements Mechanism {
         return currentVelocity;
     }
 
-    public Command incrementVelocity(){
+    public Command incrementVelocity(double DELTA){
         return instant(()-> {
             this.targetVelocity += DELTA;
             setTargetVelocity(targetVelocity);
         });
     }
-    public Command decrementVelocity(){
+    public Command decrementVelocity(double DELTA){
         return instant(()-> {
             this.targetVelocity -= DELTA;
             setTargetVelocity(targetVelocity);

@@ -9,6 +9,7 @@ import org.firstinspires.ftc.teamcode.utils.Hardware;
 public class Intake implements Mechanism {
     public enum IntakeState {
         FORWARD(1.0),
+        FORWARD_SLOW(.875),
         REVERSE(-1.0),
         OFF(0.0);
 
