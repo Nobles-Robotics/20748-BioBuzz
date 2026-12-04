@@ -13,9 +13,9 @@ public class Shooter implements Mechanism {
 
     private final NextMotor motor = Hardware.shooterMotor;
     private final double TOLERANCE = 25;
-    private double DELTA = 100;
-    private double kV = 0.0000445;
-    private double kP = 0.00025;
+    private final double DELTA = 100;
+    private final double kV = 0.0000445;
+    private final double kP = 0.00025;
     private double kS = 0.16;
     private double currentVelocity = 0.0;
     private double targetVelocity = 0.0;
@@ -48,9 +48,7 @@ public class Shooter implements Mechanism {
     }
 
     public Command setVelocity(double newTargetVelocity){
-        return instant(()-> {
-            setTargetVelocity(newTargetVelocity);
-        });
+        return instant(()-> setTargetVelocity(newTargetVelocity));
     }
 
     public Command setThrottle(double throttle){
