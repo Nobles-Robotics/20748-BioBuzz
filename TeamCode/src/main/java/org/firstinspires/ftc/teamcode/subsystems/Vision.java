@@ -193,6 +193,7 @@ public class Vision {
     private LLResult modeResult;                     // latest fresh result from the current mode's pipeline, or null
     private final List<Ball> balls = new ArrayList<>();
     private LLResult result;                         // latest fresh AprilTag result with targets, or null
+    private LLResult rawResult;                      // latest result exactly as received, for diagnostics
     private LLResultTypes.FiducialResult goalTag;    // our alliance's goal tag, or null
     private boolean usingMegaTag2 = false;
     private Set<Integer> tagFilter = null;           // only these tag IDs count, or null for all
@@ -239,6 +240,7 @@ public class Vision {
     /** Grabs the newest result. Call this once at the top of every loop. */
     public void update() {
         LLResult latest = limelight.getLatestResult();
+        rawResult = latest;
 
         // If the Limelight isn't on our mode's pipeline (switch failed, or someone changed it
         // in the web UI), ask again, but not every loop.
@@ -329,6 +331,9 @@ public class Vision {
                 balls.add(new Ball(color, out[j + 1], out[j + 2], size));
             }
         }
+        // Closest first. ball_detector.py already sends them in this order, but sorting here
+        // means the robot doesn't depend on which version of the script is on the Limelight.
+        balls.sort((a, b) -> Double.compare(a.distanceInches(), b.distanceInches()));
     }
 
     /** All balls in view, closest first. Empty unless in Mode.BALLS. */
@@ -778,6 +783,11 @@ public class Vision {
         return result;
     }
 
+    /** The latest result exactly as received (any pipeline, any age), or null if none yet. */
+    public LLResult getRawResult() {
+        return rawResult;
+    }
+
     /** True if the Limelight sees any target at all. */
     public boolean hasTarget() {
         return result != null;
@@ -815,6 +825,26 @@ public class Vision {
         return tags;
     }
 
+    /**
+     * What the Limelight is sending, BEFORE Vision's freshness / pipeline / tag filters.
+     * Use it to find out why tags aren't showing up. Remember to call telemetry.update().
+     */
+    public void addDiagnostics(Telemetry telemetry) {
+        telemetry.addLine("--- Limelight raw (before filters) ---");
+        telemetry.addData("Since last poll", "%d ms", limelight.getTimeSinceLastUpdate());
+        if (rawResult == null) {
+            telemetry.addLine("No result from the Limelight yet (check USB cable / config name)");
+            return;
+        }
+        telemetry.addData("Pipeline", "%d (%s), want %d",
+                rawResult.getPipelineIndex(), rawResult.getPipelineType(), mode.pipeline);
+        telemetry.addData("Staleness", "%d ms (limit %d)", rawResult.getStaleness(), MAX_STALENESS_MS);
+        telemetry.addData("Has target (v)", rawResult.isValid());
+        List<Integer> ids = new ArrayList<>();
+        for (LLResultTypes.FiducialResult tag : rawResult.getFiducialResults()) ids.add(tag.getFiducialId());
+        telemetry.addData("Raw tag IDs", ids.isEmpty() ? "none" : ids.toString());
+    }
+
     /** Adds vision info to telemetry. Remember to call telemetry.update() yourself. */
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("LL connected", isConnected());
@@ -829,6 +859,16 @@ public class Vision {
                         b.tx, b.ty, b.distanceInches());
             }
             return;
+        }
+
+        // Most common setup mistake: pipeline 0 was never switched to an AprilTag pipeline
+        if (modeResult != null) {
+            String type = String.valueOf(modeResult.getPipelineType());
+            if (!type.toLowerCase().contains("fiducial")) {
+                telemetry.addLine("!! Pipeline " + APRILTAG_PIPELINE + " is '" + type + "', NOT an AprilTag pipeline.");
+                telemetry.addLine("!! Web UI (192.168.43.1:5801) -> pipeline " + APRILTAG_PIPELINE
+                        + " -> Pipeline Type: Fiducial/AprilTag, family 36h11.");
+            }
         }
 
         List<Integer> ids = new ArrayList<>();
