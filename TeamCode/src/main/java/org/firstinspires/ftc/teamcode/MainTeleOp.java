@@ -18,7 +18,6 @@ public class MainTeleOp extends NextOpMode {
 
     public CommandGamepad gp1 = new CommandGamepad(gamepad1);
     public CommandGamepad gp2 = new CommandGamepad(gamepad2);
-
     private final Robot robot;
 
     public MainTeleOp(Robot robot) {
@@ -46,7 +45,7 @@ public class MainTeleOp extends NextOpMode {
         gp1.y().onTrue(robot.transition.setServoState(Transition.TransitionServoState.HIGH));
         gp1.a().onTrue(robot.transition.setServoState(Transition.TransitionServoState.LOW));
 
-        gp1.x().onTrue(robot.shooter.setVelocity(14700));
+        gp1.x().onTrue(robot.shooter.setVelocity(13750));
         gp1.dpadUp().onTrue(robot.shooter.setThrottle(1.00));
         gp1.dpadDown().onTrue(robot.shooter.setThrottle(0));
         gp1.b().onTrue(robot.shooter.stop());
