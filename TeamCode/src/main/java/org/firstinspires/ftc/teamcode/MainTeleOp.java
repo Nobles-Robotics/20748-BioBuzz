@@ -39,9 +39,6 @@ public class MainTeleOp extends NextOpMode {
         gp1.rightBumper()
                 .onTrue(robot.intake.setState(Intake.IntakeState.FORWARD_SLOW))
                 .onFalse(robot.intake.setState(Intake.IntakeState.OFF));
-        gp1.back()
-                .onTrue(robot.transition.setMotorState(Transition.TransitionMotorState.REVERSE))
-                .onFalse(robot.transition.setMotorState(Transition.TransitionMotorState.OFF));
         gp1.y().onTrue(robot.transition.setServoState(Transition.TransitionServoState.HIGH));
         gp1.a().onTrue(robot.transition.setServoState(Transition.TransitionServoState.LOW));
 
@@ -57,6 +54,8 @@ public class MainTeleOp extends NextOpMode {
         gp2.dpadLeft().onTrue(robot.shooter.decrementVelocity(100));
         gp2.dpadUp().onTrue(robot.shooter.incrementVelocity(1000));
         gp2.dpadDown().onTrue(robot.shooter.decrementVelocity(1000));
+
+        gp2.a().onTrue(robot.turret.toggleHoldDefault());
     }
 
     @Override

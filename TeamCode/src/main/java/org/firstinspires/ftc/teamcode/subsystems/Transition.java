@@ -1,7 +1,6 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.pedropathing.ivy.Command;
-import dev.nextftc.hardware.actuators.NextMotor;
 import dev.nextftc.hardware.actuators.NextServo;
 import dev.nextftc.robot.Mechanism;
 import dev.nextftc.telemetry.Telemetry;
@@ -22,7 +21,6 @@ public class Transition implements Mechanism {
         }
     }
 
-    private final NextMotor motor = Hardware.transitionMotor;
     private final NextServo servo = Hardware.transitionServo;
 
     private double servoTarget = TransitionServoState.LOW.getPosition();
