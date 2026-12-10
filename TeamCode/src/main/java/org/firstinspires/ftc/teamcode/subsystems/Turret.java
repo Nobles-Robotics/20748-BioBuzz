@@ -10,7 +10,7 @@ public class Turret implements Mechanism {
 
     private final NextServo servo = Hardware.turretServo;
     private double currentPosition = 0;
-    private double defaultPosition = 0.455;
+    private double defaultPosition = 0;
     private double targetPosition = defaultPosition;
     private boolean shouldHoldTarget = true;
 
