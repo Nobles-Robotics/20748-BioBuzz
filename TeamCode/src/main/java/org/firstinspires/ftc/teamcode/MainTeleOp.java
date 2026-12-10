@@ -55,7 +55,7 @@ public class MainTeleOp extends NextOpMode {
         gp2.dpadUp().onTrue(robot.shooter.incrementVelocity(1000));
         gp2.dpadDown().onTrue(robot.shooter.decrementVelocity(1000));
 
-        gp2.a().onTrue(robot.turret.toggleHoldDefault());
+        gp2.a().onTrue(robot.turret.toggleHoldTarget());
     }
 
     @Override

@@ -10,17 +10,18 @@ public class Turret implements Mechanism {
 
     private final NextServo servo = Hardware.turretServo;
     private double currentPosition = 0;
-    private double targetPosition = 0;
     private double defaultPosition = 0.455;
-    private boolean shouldHoldDefaultPosition = true;
+    private double targetPosition = defaultPosition;
+    private boolean shouldHoldTarget = true;
 
     @Override
     public void periodic() {
         currentPosition = servo.getPosition();
         Telemetry.log("Turret/Position", currentPosition);
-        Telemetry.log("Turret/IsHoldingDefault", shouldHoldDefaultPosition);
-        if (shouldHoldDefaultPosition) {
-            servo.setPosition(defaultPosition);
+        Telemetry.log("Turret/TargetPosition", targetPosition);
+        Telemetry.log("Turret/IsHoldingTarget", shouldHoldTarget);
+        if (shouldHoldTarget) {
+            servo.setPosition(targetPosition);
         }
     }
 
@@ -28,17 +29,17 @@ public class Turret implements Mechanism {
         targetPosition = position;
     }
 
-    public void setShouldHoldDefaultPosition(boolean shouldHold) {
-        shouldHoldDefaultPosition = shouldHold;
+    public void setShouldHoldTarget(boolean shouldHold) {
+        shouldHoldTarget = shouldHold;
     }
 
-    public Command holdDefault(boolean shouldHold){
+    public Command holdTarget(boolean shouldHold){
         return instant(()-> {
-            setShouldHoldDefaultPosition(shouldHold);
+            setShouldHoldTarget(shouldHold);
         });
     }
 
-    public Command toggleHoldDefault() {
-        return instant(() -> shouldHoldDefaultPosition = !shouldHoldDefaultPosition);
+    public Command toggleHoldTarget() {
+        return instant(() -> shouldHoldTarget = !shouldHoldTarget);
     }
 }
