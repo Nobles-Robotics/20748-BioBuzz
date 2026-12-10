@@ -8,19 +8,6 @@ import dev.nextftc.telemetry.Telemetry;
 import org.firstinspires.ftc.teamcode.utils.Hardware;
 
 public class Transition implements Mechanism {
-    public enum TransitionMotorState {
-        FORWARD(1.0),
-        REVERSE(-1.0),
-        OFF(0.0);
-
-        private final Double throttle;
-        TransitionMotorState(Double throttle) {
-            this.throttle = throttle;
-        }
-        public Double getThrottle() {
-            return throttle;
-        }
-    }
 
     public enum TransitionServoState {
         HIGH(0.0),
@@ -35,8 +22,6 @@ public class Transition implements Mechanism {
         }
     }
 
-    private TransitionMotorState motorState = TransitionMotorState.OFF;
-
     private final NextMotor motor = Hardware.transitionMotor;
     private final NextServo servo = Hardware.transitionServo;
 
@@ -45,14 +30,8 @@ public class Transition implements Mechanism {
 
     @Override
     public void periodic() {
-        motor.setThrottle(motorState.getThrottle());
         servo.setPosition(servoTarget);
-        Telemetry.log("Transition/Motor", motorState.name());
         Telemetry.log("Transition/Servo", servoTarget);
-    }
-
-    public Command setMotorState(TransitionMotorState newState) {
-        return instant(() -> motorState = newState);
     }
 
     public Command setServoState(TransitionServoState newState) {
@@ -68,7 +47,6 @@ public class Transition implements Mechanism {
     }
 
     public void reset() {
-        motorState = TransitionMotorState.OFF;
         servoTarget = TransitionServoState.LOW.getPosition();
     }
 }
