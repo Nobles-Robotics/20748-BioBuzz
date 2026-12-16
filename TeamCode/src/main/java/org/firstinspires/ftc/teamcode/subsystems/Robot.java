@@ -20,9 +20,12 @@ public class Robot implements NextRobot {
     public Transition transition = new Transition();
     public Shooter shooter = new Shooter();
     public Turret turret = new Turret();
+    /** Limelight. Only connected in OpModes that pass it as a hook: super(robot, ..., robot.vision). */
+    public Vision vision = new Vision();
     public static Alliance currentAlliance = Alliance.BLUE;
+
     private final Set<Mechanism> mechanisms = Collections.unmodifiableSet(
-            new LinkedHashSet<>(List.of(drive, intake, transition, shooter, turret)));
+            new LinkedHashSet<>(List.of(drive, intake, transition, shooter, turret, vision)));
     @NonNull
     @Override
     public Set<Mechanism> getMechanisms() {

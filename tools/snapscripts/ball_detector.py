@@ -15,7 +15,7 @@ Output (llpython array, read on the robot with result.getPythonOutput()):
     [count,
      colorSize, tx, ty,       <- ball 1 (closest)
      colorSize, tx, ty,       <- ball 2
-     ...]                     up to MAX_BALLS balls, closest first
+     ...]                     up to MAX_BALLS balls within MAX_DISTANCE_IN, closest first
   colorSize: color * 100 + size, packed into one number so 10 balls fit in 32 values.
              color = int(colorSize // 100), size = colorSize - color * 100
     color: 1 = red, 2 = blue, 3 = yellow
@@ -66,6 +66,7 @@ MIN_AREA_PX = 30         # ignore blobs smaller than this. A 2.5" yellow ball is
 MIN_CIRCULARITY = 0.55   # 1.0 = perfect circle. Lower accepts squashed/partly hidden balls.
 MIN_FILL = 0.70          # blob area / area of its enclosing circle. Circle ~1.0, square ~0.64.
 MAX_BALLS = 10           # 1 + 10 * 3 = 31 values; the FTC SDK reads at most 32
+MAX_DISTANCE_IN = 96     # ignore balls farther than this (8 ft). Distance comes from apparent size.
 COLOR_PACK = 100         # colorSize = color * COLOR_PACK + size (see Output above)
 
 KERNEL = np.ones((3, 3), np.uint8)   # 3x3 at 320x240 ~= 5x5 at 640x480
@@ -126,6 +127,8 @@ def runPipeline(image, llrobot):
             size = 2 * math.degrees(math.atan(radius / fx))
             # Different colors are different sizes, so sort by real distance, not pixel size
             distance_in = (diameter_in / 2) / math.tan(math.radians(size / 2))
+            if distance_in > MAX_DISTANCE_IN:
+                continue   # too far: skip before the MAX_BALLS cut so it can't take a slot
             detections.append((distance_in, code, tx, ty, size, radius, cx, cy, contour, draw_color, name))
 
     # Closest first
