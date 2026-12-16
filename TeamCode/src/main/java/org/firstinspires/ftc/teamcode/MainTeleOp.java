@@ -18,7 +18,6 @@ public class MainTeleOp extends NextOpMode {
 
     public CommandGamepad gp1 = new CommandGamepad(gamepad1);
     public CommandGamepad gp2 = new CommandGamepad(gamepad2);
-
     private final Robot robot;
 
     public MainTeleOp(Robot robot) {
@@ -40,13 +39,10 @@ public class MainTeleOp extends NextOpMode {
         gp1.rightBumper()
                 .onTrue(robot.intake.setState(Intake.IntakeState.FORWARD_SLOW))
                 .onFalse(robot.intake.setState(Intake.IntakeState.OFF));
-        gp1.back()
-                .onTrue(robot.transition.setMotorState(Transition.TransitionMotorState.REVERSE))
-                .onFalse(robot.transition.setMotorState(Transition.TransitionMotorState.OFF));
         gp1.y().onTrue(robot.transition.setServoState(Transition.TransitionServoState.HIGH));
         gp1.a().onTrue(robot.transition.setServoState(Transition.TransitionServoState.LOW));
 
-        gp1.x().onTrue(robot.shooter.setVelocity(14700));
+        gp1.x().onTrue(robot.shooter.setVelocity(13700));
         gp1.dpadUp().onTrue(robot.shooter.setThrottle(1.00));
         gp1.dpadDown().onTrue(robot.shooter.setThrottle(0));
         gp1.b().onTrue(robot.shooter.stop());
@@ -58,6 +54,8 @@ public class MainTeleOp extends NextOpMode {
         gp2.dpadLeft().onTrue(robot.shooter.decrementVelocity(100));
         gp2.dpadUp().onTrue(robot.shooter.incrementVelocity(1000));
         gp2.dpadDown().onTrue(robot.shooter.decrementVelocity(1000));
+
+        gp2.a().onTrue(robot.turret.toggleHoldTarget());
     }
 
     @Override
